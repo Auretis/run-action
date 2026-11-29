@@ -1,6 +1,6 @@
 rules:
-  # The organisation-wide Dependabot cooldown is 3 days; security updates
-  # are not delayed.
+  # Matches the cooldown in dependabot.yml; security updates are not
+  # delayed.
   dependabot-cooldown:
     config:
       days: 3
