@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://schemas.auretis.ai/case/v1.json
+name: The page shows the Example Domain heading
+slug: example-domain-heading
+steps:
+  - locate: 0
+    goal: the main heading of the page
+    can_use_scroll: false
+  - assert: 0
+    checks:
+      - to_be_visible
+      - to_have_text: Example Domain

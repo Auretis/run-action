@@ -147,10 +147,11 @@ jobs:
           test "$FAILED" = 1 || { echo "::error::failed = '$FAILED', want 1"; exit 1; }
           test "$SKIPPED" = 1 || { echo "::error::skipped = '$SKIPPED', want 1"; exit 1; }
 
-  # One real run in a dedicated prod project. Never on pull requests (forks
-  # get no secrets), and only once the environment is configured.
+  # A real run of the tests in e2e/ in a dedicated prod project. Never on
+  # pull requests: forks get no secrets, and the environment only admits
+  # main and v* tags.
   e2e-prod:
-    if: github.event_name != 'pull_request' && github.repository == 'Auretis/run-action' && vars.AURETIS_E2E_SLUG != ''
+    if: github.event_name != 'pull_request' && github.repository == 'Auretis/run-action'
     runs-on: ubuntu-latest
     environment: prod-e2e
     timeout-minutes: 45
@@ -158,22 +159,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Write the project's config
+      # Keeps the project in step with the files in e2e/. Without --yes, a
+      # plan that replaces, prunes or deletes anything stops here for a human.
+      - name: Push the e2e tests
+        if: github.ref == 'refs/heads/main'
+        working-directory: e2e
         env:
-          PROJECT_ID: ${{ vars.AURETIS_E2E_PROJECT_ID }}
+          AURETIS_TOKEN: ${{ secrets.AURETIS_E2E_TOKEN }}
         run: |
-          mkdir -p e2e
-          cat >e2e/auretis.config.yaml <<EOF
-          # yaml-language-server: \$schema=https://schemas.auretis.ai/config/v1.json
-          project_id: ${PROJECT_ID}
-          include:
-            - tests/**/*.yaml
-          EOF
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/auretis-install.sh" https://downloads.auretis.ai/install.sh
+          AURETIS_INSTALL_DIR="$RUNNER_TEMP/push-cli" sh "$RUNNER_TEMP/auretis-install.sh"
+          "$RUNNER_TEMP/push-cli/auretis" push
       - name: Run
         id: run
         uses: ./
         with:
-          slug: ${{ vars.AURETIS_E2E_SLUG }}
+          slug: run-action-e2e
           token: ${{ secrets.AURETIS_E2E_TOKEN }}
           timeout: 40m
           junit: reports/auretis.xml

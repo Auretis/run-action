@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=https://schemas.auretis.ai/regression/v1.json
+name: Run action e2e
+slug: run-action-e2e-regression
+suites:
+  - run-action-e2e

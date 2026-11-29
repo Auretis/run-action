@@ -16,6 +16,13 @@ workflow job passes or fails with the Auretis verdict. Customers use it as
 - `.github/workflows/ci.yml`: lint (actionlint, shellcheck, zizmor), exit
   codes on Linux, macOS and Windows, a JUnit reporter check, and one real run
   in a dedicated prod project (never on pull requests).
+- `e2e/`: the tests that real run uses, as tests-as-code (`auretis lint` must
+  pass from `e2e/`). On `main`, CI runs `auretis push` before running the
+  suite `run-action-e2e`, without `--yes`: a plan that replaces, prunes or
+  deletes anything fails the job for a human to push by hand. Keep the suite
+  to one cheap case; every push to `main` and every tag runs it.
+- `test/fixture/`: a config for a project that does not exist, used to check
+  exit codes without starting a run, and a sample JUnit report.
 
 ## Rules
 
