@@ -163,11 +163,12 @@ jobs:
           PROJECT_ID: ${{ vars.AURETIS_E2E_PROJECT_ID }}
         run: |
           mkdir -p e2e
-          printf '%s\n' \
-            '# yaml-language-server: $schema=https://schemas.auretis.ai/config/v1.json' \
-            "project_id: $PROJECT_ID" \
-            'include:' \
-            '  - tests/**/*.yaml' >e2e/auretis.config.yaml
+          cat >e2e/auretis.config.yaml <<EOF
+          # yaml-language-server: \$schema=https://schemas.auretis.ai/config/v1.json
+          project_id: ${PROJECT_ID}
+          include:
+            - tests/**/*.yaml
+          EOF
       - name: Run
         id: run
         uses: ./
