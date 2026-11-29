@@ -1,0 +1,10 @@
+rules:
+  # The organisation-wide Dependabot cooldown is 3 days; security updates
+  # are not delayed.
+  dependabot-cooldown:
+    config:
+      days: 3
+  # `uses: ./` tests the checked-out action; it is the form actionlint and
+  # every runner understand.
+  self-repository:
+    disable: true
