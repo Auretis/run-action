@@ -50,6 +50,9 @@ Everything committed, commit messages included, is public:
 - No customer or prospect names, no internal hostnames or URLs, no links to
   private trackers or documents. Ticket IDs in commit subjects are fine.
 - No business rationale. Technical rationale only.
+- No references to other repositories or to company-wide policies. Explain
+  a setting by this repository's own files ("matches dependabot.yml"), not
+  by where the convention came from.
 
 ## Commits
 
