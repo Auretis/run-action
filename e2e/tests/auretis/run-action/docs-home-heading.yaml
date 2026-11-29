@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://schemas.auretis.ai/case/v1.json
-name: The page shows the Example Domain heading
-slug: example-domain-heading
+name: The docs home page shows its heading
+slug: docs-home-heading
 steps:
   - locate: 0
     goal: the main heading of the page
@@ -8,4 +8,4 @@ steps:
   - assert: 0
     checks:
       - to_be_visible
-      - to_have_text: Example Domain
+      - to_have_text: What is Auretis?

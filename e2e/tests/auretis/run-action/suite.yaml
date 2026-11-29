@@ -1,8 +1,8 @@
 # yaml-language-server: $schema=https://schemas.auretis.ai/suite/v1.json
 name: Run action e2e
 slug: run-action-e2e
-app_url: https://example.com
-start_from_url: https://example.com/
+app_url: https://docs.auretis.ai
+start_from_url: https://docs.auretis.ai/
 persist_browser_context: false
 cases:
-  - example-domain-heading
+  - docs-home-heading
