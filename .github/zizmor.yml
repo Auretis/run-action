@@ -1,0 +1,10 @@
+rules:
+  # Matches the cooldown in dependabot.yml; security updates are not
+  # delayed.
+  dependabot-cooldown:
+    config:
+      days: 3
+  # `uses: ./` tests the checked-out action; it is the form actionlint and
+  # every runner understand.
+  self-repository:
+    disable: true

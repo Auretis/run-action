@@ -1,0 +1,109 @@
+name: Run Auretis tests
+description: Run an Auretis regression, test suite or test case, wait for the verdict, and fail the job when the tests do not pass.
+author: Auretis
+branding:
+  icon: play-circle
+  color: blue
+
+inputs:
+  slug:
+    description: The slug of the regression, test suite or test case to run.
+    required: true
+  token:
+    description: An Auretis API token for the project, from a repository secret. It reaches the CLI only as the AURETIS_TOKEN environment variable.
+    required: true
+  version:
+    description: The auretis CLI version to install, such as v0.2.1. "latest" installs the latest stable release.
+    required: false
+    default: latest
+  timeout:
+    description: Stop waiting after this long, such as 30m or 2h (the run goes on). Empty uses the CLI default of 1h.
+    required: false
+    default: ""
+  junit:
+    description: Write a JUnit XML report of the finished run to this path, relative to working-directory. Empty writes none.
+    required: false
+    default: ""
+  working-directory:
+    description: The directory to run from. auretis.config.yaml is found there or in a parent directory.
+    required: false
+    default: "."
+
+outputs:
+  exit-code:
+    description: The exit code of auretis run (0 passed, 3 the tests did not pass; the README lists every code).
+    value: ${{ steps.run.outputs.exit-code }}
+  run-url:
+    description: The run's dashboard link, empty when the run never started.
+    value: ${{ steps.run.outputs.run-url }}
+
+runs:
+  using: composite
+  steps:
+    # Inputs reach every script through env, never through ${{ }} inside
+    # run:, so no input can inject shell code.
+    - name: Remove an old JUnit report
+      # The CLI removes it too, but only once it is installed: a failed
+      # install must not leave an earlier run's report for a reporter step.
+      if: inputs.junit != ''
+      shell: bash
+      env:
+        INPUT_JUNIT: ${{ inputs.junit }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+      run: |
+        cd "$INPUT_WORKING_DIRECTORY" 2>/dev/null || exit 0
+        if [ -f "$INPUT_JUNIT" ] && [ ! -L "$INPUT_JUNIT" ]; then
+          rm -f -- "$INPUT_JUNIT"
+        fi
+
+    - name: Install the auretis CLI
+      if: runner.os != 'Windows'
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+      # GITHUB_PATH gets a fixed directory under RUNNER_TEMP that no input controls.
+      run: | # zizmor: ignore[github-env]
+        set -euo pipefail
+        base="${AURETIS_DOWNLOAD_URL:-https://downloads.auretis.ai}"
+        base="${base%/}"
+        dir="$RUNNER_TEMP/auretis/bin"
+        script="$RUNNER_TEMP/auretis-install.sh"
+        # Downloaded to a file, not piped to sh, so a failed download fails the step.
+        curl -fsSL --retry 3 -o "$script" "$base/install.sh"
+        if [ -n "$INPUT_VERSION" ] && [ "$INPUT_VERSION" != latest ]; then
+          export AURETIS_VERSION="$INPUT_VERSION"
+        fi
+        AURETIS_INSTALL_DIR="$dir" sh "$script"
+        echo "$dir" >> "$GITHUB_PATH"
+
+    - name: Install the auretis CLI (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+      # GITHUB_PATH gets a fixed directory under RUNNER_TEMP that no input controls.
+      run: | # zizmor: ignore[github-env]
+        $ErrorActionPreference = 'Stop'
+        $base = if ($env:AURETIS_DOWNLOAD_URL) { $env:AURETIS_DOWNLOAD_URL.TrimEnd('/') } else { 'https://downloads.auretis.ai' }
+        $dir = Join-Path $env:RUNNER_TEMP 'auretis\bin'
+        $script = Join-Path $env:RUNNER_TEMP 'auretis-install.ps1'
+        Invoke-WebRequest -Uri "$base/install.ps1" -OutFile $script -MaximumRetryCount 3 -UseBasicParsing
+        if ($env:INPUT_VERSION -and $env:INPUT_VERSION -ne 'latest') { $env:AURETIS_VERSION = $env:INPUT_VERSION }
+        $env:AURETIS_INSTALL_DIR = $dir
+        & $script
+        Add-Content -Path $env:GITHUB_PATH -Value $dir
+
+    - name: Show the auretis version
+      shell: bash
+      run: auretis --version
+
+    - name: Run the tests
+      id: run
+      shell: bash
+      env:
+        AURETIS_TOKEN: ${{ inputs.token }}
+        INPUT_SLUG: ${{ inputs.slug }}
+        INPUT_TIMEOUT: ${{ inputs.timeout }}
+        INPUT_JUNIT: ${{ inputs.junit }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/run.sh"

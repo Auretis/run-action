@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=https://schemas.auretis.ai/config/v1.json
+# A project that does not exist: CI uses it to check the action's exit codes
+# without starting a run.
+project_id: d5515e6d-198c-4b59-b64a-f4f03b7ca424
+include:
+  - tests/**/*.yaml

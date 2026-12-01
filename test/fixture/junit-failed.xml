@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="Checkout" tests="10" failures="1" errors="0" time="0">
+  <testsuite name="Checkout" tests="5" failures="1" errors="0" skipped="0" time="0">
+    <testcase name="Add to cart" classname="Checkout" time="0"></testcase>
+    <testcase name="Apply coupon" classname="Checkout" time="0"></testcase>
+    <testcase name="Enter address" classname="Checkout" time="0"></testcase>
+    <testcase name="Choose shipping" classname="Checkout" time="0"></testcase>
+    <testcase name="Pay" classname="Checkout" time="0">
+      <failure message="The pay button is disabled">The pay button is disabled&#xA;&#xA;Run: https://app.example.com/projects/p/runs/00000000-0000-0000-0000-0000000000e1</failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="Account" tests="5" failures="0" errors="0" skipped="1" time="0">
+    <testcase name="Sign up" classname="Account" time="0"></testcase>
+    <testcase name="Log in" classname="Account" time="0"></testcase>
+    <testcase name="Update profile" classname="Account" time="0"></testcase>
+    <testcase name="Change password" classname="Account" time="0"></testcase>
+    <testcase name="Delete account" classname="Account" time="0">
+      <skipped message="skipped"></skipped>
+    </testcase>
+  </testsuite>
+</testsuites>

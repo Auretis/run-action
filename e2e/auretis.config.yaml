@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=https://schemas.auretis.ai/config/v1.json
+# The project CI's e2e-prod job pushes these tests to and runs them in.
+project_id: c1f5a748-720a-4f05-a96e-3912f0b16a08
+include:
+  - tests/**/*.yaml
