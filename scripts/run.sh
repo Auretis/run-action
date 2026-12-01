@@ -43,11 +43,77 @@ if [ -n "$junit" ]; then
   args+=(--junit "$junit")
 fi
 
-log="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/auretis-run-$$.log"
-# stdout and stderr go through one pipe so the log keeps their order; the
-# CLI writes plain text in CI (progress on stderr, the verdict on stdout).
-auretis "${args[@]}" 2>&1 | tee "$log"
-code=${PIPESTATUS[0]}
+tmp="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/auretis-run.XXXXXX")" || {
+  echo "Error: could not create a temporary directory" >&2
+  output exit-code 1
+  exit 1
+}
+log="$tmp/log"
+
+# Waits for one child and sets code to its exit status. A trapped signal
+# makes `wait` return early with 128+n while the child is still running, so
+# it waits again until the child is gone.
+wait_for() {
+  while :; do
+    wait "$1"
+    code=$?
+    kill -0 "$1" 2>/dev/null || return 0
+  done
+}
+
+# stdout and stderr go to one place so the log keeps their order; the CLI
+# writes plain text in CI (progress on stderr, the verdict on stdout).
+if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* ]]; then
+  # Windows: cancelling the job sends Ctrl-C to every process on the
+  # console, the CLI included, so a plain pipeline is enough. Forwarding it
+  # here as well would make it the CLI's second signal.
+  auretis "${args[@]}" 2>&1 | tee "$log"
+  code=${PIPESTATUS[0]}
+else
+  # Linux and macOS: cancelling the job signals only this script's process
+  # (action.yml execs it as the step's own process): SIGINT, then SIGTERM.
+  # A foreground child would never see either, so the CLI runs in the
+  # background and the traps forward each signal to the CLI alone. The CLI
+  # answers the first one by cancelling its run and exiting.
+  #
+  # The output goes through a named pipe to tee, not through a pipeline or
+  # >(...), so this script holds tee's PID and waits for it: the log is
+  # complete before it is read below. tee runs as a background job, which
+  # starts with SIGINT ignored and gets no SIGTERM from the runner, so it
+  # stays to copy the CLI's last lines after a cancel.
+  fifo="$tmp/output"
+  if ! mkfifo "$fifo"; then
+    echo "Error: could not create a named pipe in $tmp" >&2
+    output exit-code 1
+    rm -rf "$tmp"
+    exit 1
+  fi
+  pid=""
+  pending=""
+  # shellcheck disable=SC2329 # called from the traps below
+  forward() {
+    if [ -n "$pid" ]; then
+      kill -s "$1" "$pid" 2>/dev/null
+    else
+      pending="$1"
+    fi
+  }
+  trap 'forward INT' INT
+  trap 'forward TERM' TERM
+  tee "$log" <"$fifo" &
+  tee_pid=$!
+  auretis "${args[@]}" >"$fifo" 2>&1 &
+  pid=$!
+  if [ -n "$pending" ]; then
+    kill -s "$pending" "$pid" 2>/dev/null
+  fi
+  wait_for "$pid"
+  cli_code=$code
+  # tee ends once the CLI's end of the pipe is closed.
+  wait_for "$tee_pid"
+  code=$cli_code
+  trap - INT TERM
+fi
 output exit-code "$code"
 
 # The dashboard link is the last field of the "Started <kind> "<name>"
@@ -61,7 +127,7 @@ output run-url "$url"
 
 case "$code" in
 0) result="passed" meaning="The run passed." ;;
-1) result="error" meaning="The command failed: network, server, interrupted, or the JUnit report could not be written. See the log." ;;
+1) result="error" meaning="The command failed: the run was interrupted and its cancellation was requested (or the server could not be reached), a network or server error, or the JUnit report could not be written. See the log." ;;
 2) result="error" meaning="Invalid input, or no test in the project has this slug. Check the slug, and that its file is pushed (auretis push)." ;;
 3) result="failed" meaning="The tests did not pass: a test case failed, or the run was cancelled or skipped." ;;
 4) result="error" meaning="Token problem: missing, invalid, revoked, for another project, or without permission. Check the token secret." ;;
@@ -98,5 +164,5 @@ if [ -n "$verdict" ]; then
   summary "$fence" "$verdict" "$fence"
 fi
 
-rm -f "$log"
+rm -rf "$tmp"
 exit "$code"

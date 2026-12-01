@@ -106,4 +106,7 @@ runs:
         INPUT_TIMEOUT: ${{ inputs.timeout }}
         INPUT_JUNIT: ${{ inputs.junit }}
         INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
-      run: bash "$GITHUB_ACTION_PATH/scripts/run.sh"
+      # exec makes run.sh the step's own process: on Linux and macOS a
+      # cancelled job signals only that process, and run.sh forwards the
+      # signal to the CLI, which then cancels the run.
+      run: exec bash "$GITHUB_ACTION_PATH/scripts/run.sh"
