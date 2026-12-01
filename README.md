@@ -70,19 +70,32 @@ To keep the job going after a failed run and decide yourself, set
 with the failed test cases:
 
 ```yaml
-- uses: Auretis/run-action@v1
-  with:
-    slug: checkout
-    token: ${{ secrets.AURETIS_TOKEN }}
-    junit: reports/auretis.xml
-- uses: mikepenz/action-junit-report@v6
-  if: always()
-  with:
-    report_paths: reports/auretis.xml
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write # the reporter creates a check
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Auretis/run-action@v1
+        with:
+          slug: checkout
+          token: ${{ secrets.AURETIS_TOKEN }}
+          junit: reports/auretis.xml
+      - uses: mikepenz/action-junit-report@v6
+        if: always()
+        with:
+          report_paths: reports/auretis.xml
 ```
 
+Creating a check needs `checks: write`. In a workflow that keeps the token
+read-only, set `annotate_only: true` on the reporter: it then annotates the
+failed test cases without creating a check.
+
 The report is written only when the run finishes. An old file at the path is
-removed first, so a report on disk is always this run's.
+removed first, even when installing the CLI fails, so a report on disk is
+always this run's.
 
 ## Pinning versions
 
