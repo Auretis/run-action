@@ -98,6 +98,19 @@ jobs:
           slug: Bad_Slug
           token: not-a-token
           working-directory: test/fixture
+      - name: Plant a report from an earlier run
+        shell: bash
+        run: mkdir -p test/fixture/reports && echo '<testsuites/>' >test/fixture/reports/stale.xml
+      - name: A failed install still removes the earlier report
+        id: failed-install
+        uses: ./
+        continue-on-error: true
+        with:
+          version: v0.0.0
+          slug: checkout
+          token: not-a-token
+          junit: reports/stale.xml
+          working-directory: test/fixture
       - name: Check the exit codes
         shell: bash
         env:
@@ -106,6 +119,7 @@ jobs:
           JUNIT_DIR: ${{ steps.junit-dir.outputs.exit-code }}
           PINNED: ${{ steps.pinned.outputs.exit-code }}
           BAD_TOKEN_URL: ${{ steps.bad-token.outputs.run-url }}
+          FAILED_INSTALL: ${{ steps.failed-install.outcome }}
         run: |
           set -euo pipefail
           fail=0
@@ -121,6 +135,14 @@ jobs:
           check "pinned version" "$PINNED" 2
           check "run-url without a run" "$BAD_TOKEN_URL" ""
           auretis --version | grep -F "auretis v0.2.1 " || { echo "::error::the pinned version is not on PATH"; fail=1; }
+          if [ "$FAILED_INSTALL" != failure ]; then
+            echo "::error::installing v0.0.0: outcome '$FAILED_INSTALL', want failure"
+            fail=1
+          fi
+          if [ -e test/fixture/reports/stale.xml ]; then
+            echo "::error::the earlier report survived a failed install"
+            fail=1
+          fi
           exit "$fail"
 
   # A GitHub test reporter reads the CLI's JUnit format: one failure in a

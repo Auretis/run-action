@@ -42,6 +42,20 @@ runs:
   steps:
     # Inputs reach every script through env, never through ${{ }} inside
     # run:, so no input can inject shell code.
+    - name: Remove an old JUnit report
+      # The CLI removes it too, but only once it is installed: a failed
+      # install must not leave an earlier run's report for a reporter step.
+      if: inputs.junit != ''
+      shell: bash
+      env:
+        INPUT_JUNIT: ${{ inputs.junit }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+      run: |
+        cd "$INPUT_WORKING_DIRECTORY" 2>/dev/null || exit 0
+        if [ -f "$INPUT_JUNIT" ] && [ ! -L "$INPUT_JUNIT" ]; then
+          rm -f -- "$INPUT_JUNIT"
+        fi
+
     - name: Install the auretis CLI
       if: runner.os != 'Windows'
       shell: bash
