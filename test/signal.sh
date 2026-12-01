@@ -19,10 +19,11 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin"
 
 # The stub prints the CLI's "Started" line, then waits. On SIGINT or SIGTERM
-# it prints a cancel line and exits 1, as the CLI does. It is Python because
-# a background job starts with SIGINT ignored and bash cannot trap a signal
-# it started with ignored; Python's handler, like Go's signal.Notify,
-# replaces the ignore.
+# it prints a cancel line and exits 1, as the CLI does (with STUB_QUICK set,
+# it exits 1 at once, so run.sh may reap it while its trap runs). It is
+# Python because a background job starts with SIGINT ignored and bash cannot
+# trap a signal it started with ignored; Python's handler, like Go's
+# signal.Notify, replaces the ignore.
 cat >"$work/bin/auretis" <<'EOF'
 #!/usr/bin/env python3
 import os
@@ -31,6 +32,8 @@ import sys
 import time
 
 def cancel(signum, frame):
+    if os.environ.get("STUB_QUICK"):
+        os._exit(1)
     print(f"Interrupted ({signal.Signals(signum).name}): cancel requested", flush=True)
     sys.exit(1)
 
@@ -115,6 +118,11 @@ run_case() {
 
 run_case sigint INT 1 "Interrupted (SIGINT): cancel requested"
 run_case sigterm TERM 1 "Interrupted (SIGTERM): cancel requested"
+# The stub's "Started" line is the only line it prints in this case.
+for i in 1 2 3 4 5; do
+  STUB_QUICK=1 run_case "sigterm-quick-$i" TERM 1 "Started suite"
+  STUB_QUICK=1 run_case "sigint-quick-$i" INT 1 "Started suite"
+done
 STUB_EXIT=3 run_case plain "" 3 "FAILED checkout"
 
 [ "$fail" = 0 ]

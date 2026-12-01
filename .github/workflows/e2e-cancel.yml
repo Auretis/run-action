@@ -69,21 +69,33 @@ jobs:
         run: |
           set -euo pipefail
           case "$DELAY" in '' | *[!0-9]*) echo "::error::delay '$DELAY' is not a number of seconds"; exit 1 ;; esac
+          step_status() {
+            gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" \
+              --jq '.jobs[] | select(.name == "run") | .steps[]? | select(.name == "Run until cancelled") | .status' || true
+          }
+          finished_early() {
+            echo "::error::the run step finished before the cancel; raise delay or pick a longer slug"
+            exit 1
+          }
           for _ in $(seq 1 120); do
-            status="$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" \
-              --jq '.jobs[] | select(.name == "run") | .steps[]? | select(.name == "Run until cancelled") | .status')"
+            status="$(step_status)"
             if [ "$status" = in_progress ]; then
               sleep "$DELAY"
+              status="$(step_status)"
+              if [ "$status" != in_progress ]; then
+                finished_early
+              fi
               gh run cancel "$RUN_ID"
               exit 0
             fi
             if [ "$status" = completed ]; then
-              echo "::error::the run step finished before the cancel"
-              exit 1
+              finished_early
             fi
             sleep 5
           done
-          echo "::error::the run step never started"
+          # A run job still queued must not start the suite later.
+          echo "::error::the run step never started; cancelling the workflow run"
+          gh run cancel "$RUN_ID" || true
           exit 1
 
   check:
@@ -121,7 +133,7 @@ jobs:
           status=""
           for _ in $(seq 1 12); do
             status="$(curl -fsS --retry 3 -H "Authorization: Bearer $AURETIS_TOKEN" -H "Accept: application/json" \
-              "https://api.auretis.ai/api/v1/executions/$id" | jq -r .status)"
+              "https://api.auretis.ai/api/v1/executions/$id" | jq -r .status)" || status=""
             case "$status" in
             cancelling | cancelled) break ;;
             esac

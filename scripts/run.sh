@@ -51,13 +51,23 @@ tmp="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/auretis-run.XXXXXX")" || {
 log="$tmp/log"
 
 # Waits for one child and sets code to its exit status. A trapped signal
-# makes `wait` return early with 128+n while the child is still running, so
-# it waits again until the child is gone.
+# makes `wait` return early with 128+n, so it waits again while the child
+# runs. Once it is gone, one more `wait` returns its real status: bash keeps
+# the status of a child it reaped while a trap ran. That `wait` answers 127
+# when the status was already collected, and code then stays as it is.
 wait_for() {
+  local again
   while :; do
     wait "$1"
     code=$?
-    kill -0 "$1" 2>/dev/null || return 0
+    if ! kill -0 "$1" 2>/dev/null; then
+      wait "$1"
+      again=$?
+      if [ "$again" -ne 127 ]; then
+        code=$again
+      fi
+      return 0
+    fi
   done
 }
 
@@ -74,13 +84,20 @@ else
   # (action.yml execs it as the step's own process): SIGINT, then SIGTERM.
   # A foreground child would never see either, so the CLI runs in the
   # background and the traps forward each signal to the CLI alone. The CLI
-  # answers the first one by cancelling its run and exiting.
+  # answers the first one by cancelling its run and exiting. A background
+  # job starts with SIGINT ignored until the CLI installs its handler, so a
+  # SIGINT in its first moments is lost; the runner's SIGTERM 7.5s later
+  # then does the cancel.
   #
   # The output goes through a named pipe to tee, not through a pipeline or
   # >(...), so this script holds tee's PID and waits for it: the log is
-  # complete before it is read below. tee runs as a background job, which
-  # starts with SIGINT ignored and gets no SIGTERM from the runner, so it
-  # stays to copy the CLI's last lines after a cancel.
+  # complete before it is read below. This script opens the pipe's write end
+  # itself (fd 3) and the CLI inherits it, so tee is never left waiting for
+  # a writer that never comes, even when the CLI dies before it starts.
+  # tee gets end of file once the CLI has exited and fd 3 is closed. tee
+  # runs as a background job, which starts with SIGINT ignored and gets no
+  # SIGTERM from the runner, so it stays to copy the CLI's last lines after
+  # a cancel.
   fifo="$tmp/output"
   if ! mkfifo "$fifo"; then
     echo "Error: could not create a named pipe in $tmp" >&2
@@ -102,17 +119,22 @@ else
   trap 'forward TERM' TERM
   tee "$log" <"$fifo" &
   tee_pid=$!
-  auretis "${args[@]}" >"$fifo" 2>&1 &
+  # Opening a named pipe waits for the other end: this returns once tee has
+  # opened it for reading.
+  exec 3>"$fifo"
+  auretis "${args[@]}" >&3 2>&1 3>&- &
   pid=$!
   if [ -n "$pending" ]; then
     kill -s "$pending" "$pid" 2>/dev/null
   fi
   wait_for "$pid"
   cli_code=$code
-  # tee ends once the CLI's end of the pipe is closed.
+  # The CLI is gone: from here on a late signal must not stop this script
+  # before it writes the outputs and the summary and cleans up.
+  trap '' INT TERM
+  exec 3>&-
   wait_for "$tee_pid"
   code=$cli_code
-  trap - INT TERM
 fi
 output exit-code "$code"
 
@@ -127,7 +149,7 @@ output run-url "$url"
 
 case "$code" in
 0) result="passed" meaning="The run passed." ;;
-1) result="error" meaning="The command failed: the run was interrupted and its cancellation was requested (or the server could not be reached), a network or server error, or the JUnit report could not be written. See the log." ;;
+1) result="error" meaning="The command failed: network, server, interrupted (the run's cancellation was requested), or the JUnit report could not be written. See the log." ;;
 2) result="error" meaning="Invalid input, or no test in the project has this slug. Check the slug, and that its file is pushed (auretis push)." ;;
 3) result="failed" meaning="The tests did not pass: a test case failed, or the run was cancelled or skipped." ;;
 4) result="error" meaning="Token problem: missing, invalid, revoked, for another project, or without permission. Check the token secret." ;;
