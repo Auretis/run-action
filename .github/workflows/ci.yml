@@ -182,6 +182,10 @@ jobs:
     concurrency:
       group: e2e-prod
       cancel-in-progress: false
+    # checks: write lets the reporter publish the JUnit report as a check.
+    permissions:
+      contents: read
+      checks: write
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -208,6 +212,16 @@ jobs:
           timeout: 40m
           junit: reports/auretis.xml
           working-directory: e2e
+      # Runs after a failed run too: that is when the report matters.
+      - name: Report
+        if: ${{ !cancelled() }}
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
+        with:
+          report_paths: e2e/reports/auretis.xml
+          check_name: Auretis e2e (JUnit)
+          detailed_summary: true
+          fail_on_failure: true
+          require_tests: true
       - name: Check the outputs
         env:
           CODE: ${{ steps.run.outputs.exit-code }}
@@ -216,10 +230,3 @@ jobs:
           test "$CODE" = 0 || { echo "::error::exit code '$CODE', want 0"; exit 1; }
           case "$URL" in https://*) ;; *) echo "::error::run-url '$URL' is not a link"; exit 1 ;; esac
           test -s e2e/reports/auretis.xml || { echo "::error::no JUnit report"; exit 1; }
-      - name: Report
-        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
-        with:
-          report_paths: e2e/reports/auretis.xml
-          annotate_only: true
-          fail_on_failure: true
-          require_tests: true
