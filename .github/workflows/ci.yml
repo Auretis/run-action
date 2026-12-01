@@ -154,6 +154,12 @@ jobs:
     if: github.event_name != 'pull_request' && github.repository == 'Auretis/run-action'
     runs-on: ubuntu-latest
     environment: prod-e2e
+    # One group for every ref: a push to main and the tag of the same commit
+    # would otherwise run the suite at once, and the second run is refused
+    # (exit 6). A queued run waits; none is cancelled mid-run.
+    concurrency:
+      group: e2e-prod
+      cancel-in-progress: false
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
