@@ -74,15 +74,18 @@ jobs:
               --jq '.jobs[] | select(.name == "run") | .steps[]? | select(.name == "Run until cancelled") | .status' || true
           }
           finished_early() {
-            echo "::error::the run step finished before the cancel; raise delay or pick a longer slug"
+            echo "::error::the run step finished before the cancel; lower delay or pick a longer slug"
             exit 1
           }
           for _ in $(seq 1 120); do
             status="$(step_status)"
             if [ "$status" = in_progress ]; then
               sleep "$DELAY"
+              # Only a completed step is too early. Anything else, an empty
+              # answer from a failed API call included, still gets the cancel:
+              # the check job reports a run that had already finished.
               status="$(step_status)"
-              if [ "$status" != in_progress ]; then
+              if [ "$status" = completed ]; then
                 finished_early
               fi
               gh run cancel "$RUN_ID"
