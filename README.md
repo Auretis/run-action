@@ -53,7 +53,7 @@ means.
 | Code | Meaning |
 |---|---|
 | 0 | The run passed. |
-| 1 | The command failed: network, server, interrupted, or the JUnit report could not be written. |
+| 1 | The command failed: network, server, interrupted (the run's cancellation was requested), or the JUnit report could not be written. |
 | 2 | Invalid input, or no test in the project has this slug. |
 | 3 | The tests did not pass: a test case failed, or the run was cancelled or skipped. |
 | 4 | Token problem: missing, invalid, revoked, for another project, or without permission. |
@@ -63,6 +63,24 @@ means.
 
 To keep the job going after a failed run and decide yourself, set
 `continue-on-error: true` on the step and read `steps.<id>.outputs.exit-code`.
+
+## Cancelling the job
+
+Cancelling the workflow run, or a newer push cancelling it through
+`concurrency` with `cancel-in-progress: true`, cancels the Auretis run too.
+The runner interrupts the step, the action passes the interrupt on to the
+CLI, and the CLI asks the server to cancel the run, then exits with code 1.
+The log ends with the outcome of that request. The action writes
+`exit-code` and `run-url` after the CLI exits, but do not rely on a later
+step reading them after a cancel: open the run from the log instead.
+
+This needs CLI v0.3.0 or newer. Once v0.3.0 is released, the default
+`version: latest` installs a CLI with this support; with an older pinned
+`version`, a cancelled job leaves its run going on the server.
+
+A job that hits `timeout-minutes` is cancelled the same way. To stop
+waiting without cancelling the run, use the `timeout` input instead: the
+step ends with code 124 and the run goes on.
 
 ## Test results in the pull request
 

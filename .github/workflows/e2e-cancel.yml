@@ -1,0 +1,153 @@
+name: E2E cancel
+
+# Cancelling a job cancels its Auretis run: the action's step starts a real
+# run in the e2e prod project, the cancel job cancels this workflow run once
+# that step has been going for a while, and the check job asks the API for
+# the run's status, which must be cancelling or cancelled.
+#
+# Manual only, dispatched from main (the prod-e2e environment admits only
+# main and v* tags). Needs auretis CLI v0.3.0 or newer (the default
+# "latest"), which cancels its run when interrupted. When the check job finds no
+# run-url (if a cancelled step's outputs are lost), open the run job's log,
+# take the link from its "Started" line and query the run by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: The regression, suite or case to run. It must still be running when the cancel lands.
+        default: run-action-e2e
+      delay:
+        description: Seconds between the run step starting and the cancel. The CLI install and the run start take part of it.
+        default: "40"
+
+permissions:
+  contents: read
+
+# Every action is pinned to a full commit SHA with its version in a comment.
+jobs:
+  run:
+    if: github.repository == 'Auretis/run-action'
+    runs-on: ubuntu-latest
+    environment: prod-e2e
+    # Shares the group with e2e-prod in ci.yml: a second run of the same
+    # tests at once is refused (exit 6).
+    concurrency:
+      group: e2e-prod
+      cancel-in-progress: false
+    timeout-minutes: 30
+    outputs:
+      exit-code: ${{ steps.run.outputs.exit-code }}
+      run-url: ${{ steps.run.outputs.run-url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The cancel job looks for this step by name.
+      - name: Run until cancelled
+        id: run
+        uses: ./
+        with:
+          slug: ${{ inputs.slug }}
+          token: ${{ secrets.AURETIS_E2E_TOKEN }}
+          working-directory: e2e
+
+  # Cancels the whole workflow run, itself included, as the Cancel button
+  # does. The check job still runs: it has if: always().
+  cancel:
+    if: github.repository == 'Auretis/run-action'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    timeout-minutes: 30
+    steps:
+      - name: Cancel once the run step has been going for the delay
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          DELAY: ${{ inputs.delay }}
+        run: |
+          set -euo pipefail
+          case "$DELAY" in '' | *[!0-9]*) echo "::error::delay '$DELAY' is not a number of seconds"; exit 1 ;; esac
+          step_status() {
+            gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" \
+              --jq '.jobs[] | select(.name == "run") | .steps[]? | select(.name == "Run until cancelled") | .status' || true
+          }
+          finished_early() {
+            echo "::error::the run step finished before the cancel; lower delay or pick a longer slug"
+            exit 1
+          }
+          for _ in $(seq 1 120); do
+            status="$(step_status)"
+            if [ "$status" = in_progress ]; then
+              sleep "$DELAY"
+              # Only a completed step is too early. Anything else, an empty
+              # answer from a failed API call included, still gets the cancel:
+              # the check job reports a run that had already finished.
+              status="$(step_status)"
+              if [ "$status" = completed ]; then
+                finished_early
+              fi
+              gh run cancel "$RUN_ID"
+              exit 0
+            fi
+            if [ "$status" = completed ]; then
+              finished_early
+            fi
+            sleep 5
+          done
+          # A run job still queued must not start the suite later.
+          echo "::error::the run step never started; cancelling the workflow run"
+          gh run cancel "$RUN_ID" || true
+          exit 1
+
+  check:
+    needs: [run, cancel]
+    if: always() && github.repository == 'Auretis/run-action'
+    runs-on: ubuntu-latest
+    environment: prod-e2e
+    timeout-minutes: 10
+    steps:
+      - name: The run is cancelled on the server
+        env:
+          AURETIS_TOKEN: ${{ secrets.AURETIS_E2E_TOKEN }}
+          RESULT: ${{ needs.run.result }}
+          CODE: ${{ needs.run.outputs.exit-code }}
+          URL: ${{ needs.run.outputs.run-url }}
+        run: |
+          set -euo pipefail
+          echo "run job: $RESULT, exit code '$CODE', run-url '$URL'"
+          fail=0
+          if [ "$RESULT" != cancelled ]; then
+            echo "::error::run job result '$RESULT', want cancelled"
+            fail=1
+          fi
+          if [ "$CODE" != 1 ]; then
+            echo "::error::exit code '$CODE', want 1 (interrupted, cancellation requested)"
+            fail=1
+          fi
+          # The link ends in /runs/<execution id>.
+          id="${URL##*/runs/}"
+          id="${id%%[/?#]*}"
+          if [ -z "$URL" ] || [ "$id" = "$URL" ] || [ -z "$id" ]; then
+            echo "::error::no run id in run-url '$URL'; take it from the run job's \"Started\" line and query the run by hand"
+            exit 1
+          fi
+          status=""
+          for _ in $(seq 1 12); do
+            status="$(curl -fsS --retry 3 -H "Authorization: Bearer $AURETIS_TOKEN" -H "Accept: application/json" \
+              "https://api.auretis.ai/api/v1/executions/$id" | jq -r .status)" || status=""
+            case "$status" in
+            cancelling | cancelled) break ;;
+            esac
+            sleep 10
+          done
+          echo "run $id: status '$status'"
+          case "$status" in
+          cancelling | cancelled) ;;
+          *)
+            echo "::error::run status '$status', want cancelling or cancelled"
+            fail=1
+            ;;
+          esac
+          exit "$fail"

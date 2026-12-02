@@ -12,10 +12,16 @@ workflow job passes or fails with the Auretis verdict. Customers use it as
 - `action.yml`: inputs, outputs, the install steps (bash, and pwsh on
   Windows) and the run step.
 - `scripts/run.sh`: runs the CLI, writes the `exit-code` and `run-url`
-  outputs and the step summary, and exits with the CLI's exit code.
+  outputs and the step summary, and exits with the CLI's exit code. On Linux
+  and macOS it runs the CLI in the background and forwards SIGINT and
+  SIGTERM to it (a cancelled job signals only the step's process, which
+  action.yml `exec`s as run.sh), so the CLI can cancel its run.
 - `.github/workflows/ci.yml`: lint (actionlint, shellcheck, zizmor), exit
-  codes on Linux, macOS and Windows, a JUnit reporter check, and one real run
-  in a dedicated prod project (never on pull requests).
+  codes on Linux, macOS and Windows, signal forwarding (`test/signal.sh`,
+  a stub CLI), a JUnit reporter check, and one real run in a dedicated prod
+  project (never on pull requests).
+- `.github/workflows/e2e-cancel.yml`: manual only. Cancels a real run's
+  workflow and checks the server shows the run cancelled.
 - `e2e/`: the tests that real run uses, as tests-as-code (`auretis lint` must
   pass from `e2e/`). On `main`, CI runs `auretis push` before running the
   suite `run-action-e2e`, without `--yes`: a plan that replaces, prunes or
