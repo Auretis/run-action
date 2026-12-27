@@ -53,13 +53,14 @@ means.
 | Code | Meaning |
 |---|---|
 | 0 | The run passed. |
-| 1 | The command failed: network, server, interrupted (the run's cancellation was requested), or the JUnit report could not be written. |
+| 1 | The command failed: network, server, interrupted on Windows (the run's cancellation was requested), or the JUnit report could not be written. |
 | 2 | Invalid input, or no test in the project has this slug. |
 | 3 | The tests did not pass: a test case failed, or the run was cancelled or skipped. |
 | 4 | Token problem: missing, invalid, revoked, for another project, or without permission. |
 | 5 | `auretis.config.yaml` is invalid. |
 | 6 | The server did not start the run: a run of these tests is in progress, the token is rate limited, or the tests cannot start. |
 | 124 | Stopped waiting at `timeout`. The run goes on. |
+| 130, 143 | Interrupted by SIGINT (130) or SIGTERM (143), such as a cancelled job: the run's cancellation was requested. CLI versions before these codes exit 1. |
 
 To keep the job going after a failed run and decide yourself, set
 `continue-on-error: true` on the step and read `steps.<id>.outputs.exit-code`.

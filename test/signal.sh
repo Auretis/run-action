@@ -6,8 +6,9 @@
 #
 # - the stub received the signal (run.sh forwarded it),
 # - the stub's last line reached the log and the step summary,
-# - run.sh exited with the stub's exit code, 1, with exit-code and run-url
-#   set.
+# - run.sh exited with the stub's exit code, with exit-code and run-url set:
+#   128 plus the signal's number when the stub ends by the signal, as the CLI
+#   does, and 1 when it exits 1, as older CLI versions do.
 #
 # A plain run with no signal checks that the exit code and outputs still
 # come through. Needs bash and python3.
@@ -19,8 +20,9 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin"
 
 # The stub prints the CLI's "Started" line, then waits. On SIGINT or SIGTERM
-# it prints a cancel line and exits 1, as the CLI does (with STUB_QUICK set,
-# it exits 1 at once, so run.sh may reap it while its trap runs). It is
+# it prints a cancel line and ends by that signal, as the CLI does. With
+# STUB_EXIT_1 set it exits 1 instead, as older CLI versions do. With
+# STUB_QUICK set it ends at once, so run.sh may reap it while its trap runs. It is
 # Python because a background job starts with SIGINT ignored and bash cannot
 # trap a signal it started with ignored; Python's handler, like Go's
 # signal.Notify, replaces the ignore.
@@ -32,10 +34,12 @@ import sys
 import time
 
 def cancel(signum, frame):
-    if os.environ.get("STUB_QUICK"):
+    if not os.environ.get("STUB_QUICK"):
+        print(f"Interrupted ({signal.Signals(signum).name}): cancel requested", flush=True)
+    if os.environ.get("STUB_EXIT_1"):
         os._exit(1)
-    print(f"Interrupted ({signal.Signals(signum).name}): cancel requested", flush=True)
-    sys.exit(1)
+    signal.signal(signum, signal.SIG_DFL)
+    os.kill(os.getpid(), signum)
 
 signal.signal(signal.SIGINT, cancel)
 signal.signal(signal.SIGTERM, cancel)
@@ -116,12 +120,14 @@ run_case() {
   [ "$fail" != "$before" ] || echo "ok: $name"
 }
 
-run_case sigint INT 1 "Interrupted (SIGINT): cancel requested"
-run_case sigterm TERM 1 "Interrupted (SIGTERM): cancel requested"
+run_case sigint INT 130 "Interrupted (SIGINT): cancel requested"
+run_case sigterm TERM 143 "Interrupted (SIGTERM): cancel requested"
+STUB_EXIT_1=1 run_case sigint-exit-1 INT 1 "Interrupted (SIGINT): cancel requested"
+STUB_EXIT_1=1 run_case sigterm-exit-1 TERM 1 "Interrupted (SIGTERM): cancel requested"
 # The stub's "Started" line is the only line it prints in this case.
 for i in 1 2 3 4 5; do
-  STUB_QUICK=1 run_case "sigterm-quick-$i" TERM 1 "Started suite"
-  STUB_QUICK=1 run_case "sigint-quick-$i" INT 1 "Started suite"
+  STUB_QUICK=1 run_case "sigterm-quick-$i" TERM 143 "Started suite"
+  STUB_QUICK=1 run_case "sigint-quick-$i" INT 130 "Started suite"
 done
 STUB_EXIT=3 run_case plain "" 3 "FAILED checkout"
 
