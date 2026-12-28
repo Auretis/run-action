@@ -149,13 +149,14 @@ output run-url "$url"
 
 case "$code" in
 0) result="passed" meaning="The run passed." ;;
-1) result="error" meaning="The command failed: network, server, interrupted (the run's cancellation was requested), or the JUnit report could not be written. See the log." ;;
+1) result="error" meaning="The command failed: network, server, interrupted on Windows (the run's cancellation was requested), or the JUnit report could not be written. See the log." ;;
 2) result="error" meaning="Invalid input, or no test in the project has this slug. Check the slug, and that its file is pushed (auretis push)." ;;
 3) result="failed" meaning="The tests did not pass: a test case failed, or the run was cancelled or skipped." ;;
 4) result="error" meaning="Token problem: missing, invalid, revoked, for another project, or without permission. Check the token secret." ;;
 5) result="error" meaning="auretis.config.yaml is invalid. See the log for the problems." ;;
 6) result="refused" meaning="The server did not start the run: a run of these tests is in progress, the token is rate limited, or the tests cannot start." ;;
 124) result="still running" meaning="Stopped waiting at the timeout. The run goes on: follow the link." ;;
+130 | 143) result="interrupted" meaning="Interrupted: the run's cancellation was requested. See the log for whether it was confirmed." ;;
 *) result="error" meaning="auretis exited with code $code. See the log." ;;
 esac
 

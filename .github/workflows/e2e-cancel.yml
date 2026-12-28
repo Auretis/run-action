@@ -122,10 +122,15 @@ jobs:
             echo "::error::run job result '$RESULT', want cancelled"
             fail=1
           fi
-          if [ "$CODE" != 1 ]; then
-            echo "::error::exit code '$CODE', want 1 (interrupted, cancellation requested)"
-            fail=1
-          fi
+          # 130 and 143: the CLI ended by SIGINT or SIGTERM. Older CLI
+          # versions exit 1.
+          case "$CODE" in
+            1 | 130 | 143) ;;
+            *)
+              echo "::error::exit code '$CODE', want 130, 143 or 1 (interrupted, cancellation requested)"
+              fail=1
+              ;;
+          esac
           # The link ends in /runs/<execution id>.
           id="${URL##*/runs/}"
           id="${id%%[/?#]*}"
