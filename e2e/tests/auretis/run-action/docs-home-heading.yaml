@@ -8,4 +8,4 @@ steps:
   - assert: 0
     checks:
       - to_be_visible
-      - to_have_text: What is Auretis?
+      - to_have_text: You choose what a green run proves.
